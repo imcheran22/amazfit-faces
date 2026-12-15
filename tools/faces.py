@@ -6,7 +6,7 @@ import sys
 
 from PIL import ImageDraw
 
-from facekit import C, ICONS, SIZE, Face, GlyphSet, LabelSet, dim, paint, rgba
+from facekit import C, ICONS, SIZE, WEATHER_CODES, Face, GlyphSet, LabelSet, dim, icon_weather, paint, rgba
 
 
 def polar(angle, r, cx=C, cy=C):
@@ -41,7 +41,7 @@ def icon_at(name, cx, cy, size=24, level="N"):
 # Layout measured from the owner's reference photo (straightened, then mapped onto 454 x 454). Artwork is drawn here.
 
 def confetti():
-    HOUR, MINUTE = (255, 230, 176), (255, 176, 168)
+    HOUR, MINUTE = (255, 234, 186), (255, 186, 172)
     BLUE, CYAN, YELLOW, PINK = (55, 170, 240), (110, 220, 236), (255, 216, 46), (255, 50, 100)
     THIN, OUTLINE, ORANGE, WHITE = (240, 214, 222), (200, 196, 192), (255, 160, 90), (246, 244, 242)
     R, THICK, THINW, GAP = 192, 11, 5, 7.5            # arc centre line, widths, half-gap around the riding icon
@@ -60,24 +60,28 @@ def confetti():
             segs.append((anchor, head - sign * GAP, R, THICK, color))
         if (end - head - sign * GAP) * sign > 0:
             segs.append((head + sign * GAP, end, R, THINW, THIN))
-        return paint(segs, [(ic, head, R)])
+        return paint(segs, [(ic, head, R)] if ic else [])
 
     steps_icon, battery_icon = icon("steps", 32, BLUE), icon("battery_badge", 28, CYAN)
+    WEATHER_ARC = (200, 250, 0.76)
+    weather_head = WEATHER_ARC[0] + (WEATHER_ARC[1] - WEATHER_ARC[0]) * WEATHER_ARC[2]
     sun, heart = icon("sun_spiky", 36, YELLOW), icon("heart_round", 34, PINK)
 
     def background(im):
         for facing, (bx, by) in bubbles.items():
             im.alpha_composite(paint([(facing + 70, facing + 290, BR, 2.6, OUTLINE)], cx=bx, cy=by))
-        im.alpha_composite(riding_arc(200, 250, 0.76, YELLOW, sun))    # weather: a fixed band (no range to fill)
-        im.alpha_composite(riding_arc(148, 110, 0.0, PINK, heart))     # heart: a fixed band, as in the reference
+        # Weather: the band is fixed (watch-face code gets no temperature range to fill against); the condition icon
+        # sitting in its gap and the temperature are live.
+        im.alpha_composite(riding_arc(*WEATHER_ARC, YELLOW, None))
 
     # The clock: rounded digits squeezed to the reference's proportions. The minutes carry a black keyline and tuck
     # under the hours by a few pixels, shifted right, so they read as a separate layer floating over the hours.
-    box = (74, 102)
+    box = (76, 106)
     clock = dict(hscale=0.88)
+    soft = (3, 0.35)  # a faint halo in each digit's own colour, so the edges melt into the black as on the reference
     sets = {
-        "hour": GlyphSet("hour", "rounded-xb", 124, HOUR, box, **clock),
-        "minute": GlyphSet("minute", "rounded-xb", 124, MINUTE, box, keyline=3, **clock),
+        "hour": GlyphSet("hour", "rounded-xb", 124, HOUR, box, glow=soft, **clock),
+        "minute": GlyphSet("minute", "rounded-xb", 124, MINUTE, box, keyline=3, glow=soft, **clock),
         "hour_aod": GlyphSet("hour_aod", "rounded-xb", 124, dim(HOUR, 0.6), box, **clock),
         "minute_aod": GlyphSet("minute_aod", "rounded-xb", 124, dim(MINUTE, 0.6), box, keyline=3, **clock),
         "num": small_set("num", "rounded-md", 34, WHITE, (19, 32), (170, 168, 166)),
@@ -87,13 +91,17 @@ def confetti():
     sets["num"].extras["pct"] = ("%", 26, WHITE)
     labels = {"week": LabelSet("week", "rounded-xb", 26, ORANGE, (66, 30))}
     icons = {"run": ("run", 36, rgba(BLUE)), "sleep": ("sleep", 32, rgba(BLUE)), "stand": ("stand", 34, rgba(BLUE))}
-    hx, hy, mx, my = C - box[0], 118, C - box[0] + 6, 202   # minutes overlap the hours by ~8 px, 6 px to the right
+    hx, hy, mx, my = C - box[0], 116, C - box[0] + 6, 200   # minutes overlap the hours by ~8 px, 6 px to the right
     widgets = [
         {"kind": "IMG", "src": "images/bg/bg.png", "x": 0, "y": 0, "level": "N"},
         {"kind": "LEVEL", "type": "STEP", "n": 21, "level": "N",
          "frame": lambda f: riding_arc(-68, -24, f, BLUE, steps_icon)},
         {"kind": "LEVEL", "type": "BATTERY", "n": 21, "level": "N",
          "frame": lambda f: riding_arc(68, 24, f, CYAN, battery_icon)},
+        {"kind": "HEART_LEVEL", "min": 40, "max": 180, "n": 21, "level": "N",
+         "frame": lambda f: riding_arc(148, 110, f, PINK, heart)},
+        {"kind": "WEATHER_ICON", "n": WEATHER_CODES, "level": "N",
+         "frame": lambda f: paint([], [(icon_weather(round(f * (WEATHER_CODES - 1)), 34), weather_head, R)])},
         text_center(118, 103, 90, "num", "STEP"),
         text_center(336, 103, 90, "num", "BATTERY", "pct"),
         text_center(124, 318, 80, "num", "WEATHER_CURRENT", "deg"),

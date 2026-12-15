@@ -5,8 +5,8 @@
     "appName": "Petal Rings",
     "appType": "watchface",
     "version": {
-      "code": 3,
-      "name": "1.2.0"
+      "code": 4,
+      "name": "1.3.0"
     },
     "vender": "apex",
     "description": "Steps, calories and battery rings with time and stats",

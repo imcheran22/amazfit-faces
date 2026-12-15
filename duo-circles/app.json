@@ -5,8 +5,8 @@
     "appName": "Duo Circles",
     "appType": "watchface",
     "version": {
-      "code": 3,
-      "name": "1.2.0"
+      "code": 4,
+      "name": "1.3.0"
     },
     "vender": "apex",
     "description": "Outlined hour, solid minute, steps, heart and battery circles",

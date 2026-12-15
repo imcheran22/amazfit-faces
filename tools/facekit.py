@@ -44,7 +44,7 @@ SAMPLE = {
     "time": "1008", "week": 1, "day": "15",
     "STEP": ("7620", 0.76), "CAL": ("412", 0.69), "BATTERY": ("53", 0.53), "HEART": ("72", None),
     "SPO2": ("97", None), "PAI_WEEKLY": ("64", 0.64), "WEATHER_CURRENT": ("23", None), "DISTANCE": ("5.4", None),
-    "FAT_BURN": ("37", None), "SLEEP": ("7.5", None), "STAND": ("6", None),
+    "FAT_BURN": ("37", None), "SLEEP": ("7.5", None), "STAND": ("6", None), "WEATHER": (3, None),
 }
 
 
@@ -101,7 +101,7 @@ def vgradient(size, top, bottom, y0=0, y1=None):
 
 
 def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0, top=None, shadow=0, bold=0, hscale=1.0,
-          keyline=0) -> Image.Image:
+          keyline=0, glow=None) -> Image.Image:
     """Text centred in a fixed box on a shared baseline, drawn at 4x and reduced.
     [top]: the colour at the top of the glyph, blending down to [color]. [shadow]: alpha of a soft drop shadow.
     [bold]: extra weight in pixels. [hscale]: horizontal squeeze (0.88 = 12 % narrower).
@@ -126,16 +126,27 @@ def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0, top=None, sha
         mask = draw(bold)
     cap_top = h * s * baseline - f.size * s * 0.74
     fill = vgradient(mask.size, top or color, color, int(cap_top), int(h * s * baseline))
+    # Every layer keeps its full colour and fades only in alpha: blending the colour toward black as well (as
+    # Image.composite with a transparent backdrop does) darkens anti-aliased edges twice and leaves a dark rim.
+    def layer(rgb, alpha):
+        im = Image.new("RGBA", mask.size, rgba(rgb))
+        im.putalpha(alpha)
+        return im
+
     out = Image.new("RGBA", mask.size, (0, 0, 0, 0))
-    if keyline:
-        ring = draw(bold + keyline)
-        out = Image.composite(Image.new("RGBA", mask.size, (0, 0, 0, 255)), out, ring)
+    if keyline:  # under the glow, so it cuts into layers beneath without drawing a dark ring of its own
+        out.alpha_composite(layer((0, 0, 0), draw(bold + keyline)))
+    if glow:  # (radius px, strength 0..1): a soft halo in the glyph's own colour, so its edge melts into the black
+        radius, strength = glow
+        halo = mask.filter(ImageFilter.GaussianBlur(radius * s)).point(lambda v: min(255, int(v * strength * 1.6)))
+        out.alpha_composite(layer(color, halo))
     if shadow:
         sh = Image.new("L", mask.size, 0)
         sh.paste(mask, (0, int(2.5 * s)))
         sh = sh.filter(ImageFilter.GaussianBlur(3 * s)).point(lambda v: v * shadow // 255)
-        out = Image.composite(Image.new("RGBA", mask.size, (0, 0, 0, 255)), out, sh)
-    out.alpha_composite(Image.composite(fill, Image.new("RGBA", mask.size, (0, 0, 0, 0)), mask))
+        out.alpha_composite(layer((0, 0, 0), sh))
+    fill.putalpha(mask)
+    out.alpha_composite(fill)
     return out.resize((w, h), Image.LANCZOS)
 
 
@@ -165,21 +176,21 @@ class GlyphSet:
     in the box (unless [baseline] is given), and the build stops if one does not fit."""
 
     def __init__(self, name, font_name, size, color, box, *, outline=0, extras=None, baseline=None, top=None, shadow=0,
-                 bold=0, hscale=1.0, keyline=0):
+                 bold=0, hscale=1.0, keyline=0, glow=None):
         self.name, self.font_name, self.size, self.color, self.box = name, font_name, size, color, box
         self.outline, self.baseline, self.top, self.shadow, self.bold = outline, baseline, top, shadow, bold
-        self.hscale, self.keyline = hscale, keyline
+        self.hscale, self.keyline, self.glow = hscale, keyline, glow
         self.extras = extras or {}
 
     def write(self, images: Path):
         folder = images / self.name
         folder.mkdir(parents=True, exist_ok=True)
         f = font(self.font_name, self.size)
-        extra = max(self.outline, self.bold) + self.keyline + 1
+        extra = max(self.outline, self.bold) + max(self.keyline, (self.glow[0] * 1.5 if self.glow else 0)) + 1
         base = self.baseline or fit_baseline(f, [str(i) for i in range(10)], self.box, pad=extra, name=self.name,
                                              hscale=self.hscale)
         style = dict(baseline=base, outline=self.outline, shadow=self.shadow, bold=self.bold, hscale=self.hscale,
-                     keyline=self.keyline)
+                     keyline=self.keyline, glow=self.glow)
         for i in range(10):
             glyph(str(i), f, self.box, self.color, top=self.top, **style).save(folder / f"{i}.png")
         for key, (text, width, color) in self.extras.items():
@@ -409,6 +420,59 @@ def icon_heart_round(size, color):
     return _done(im.rotate(-12, resample=Image.BICUBIC), size)
 
 
+# Zepp OS weather codes (hmUI.data_type.WEATHER), grouped by what the icon shows.
+WEATHER_GROUPS = {
+    "sun": [3], "moon": [28], "cloud_moon": [26], "cloud": [0, 4, 25], "rain": [1, 5, 7, 27],
+    "heavy_rain": [10, 18, 21, 24], "snow": [2, 6, 8, 9, 16], "sleet": [12, 19], "storm": [15, 20],
+    "fog": [13, 14], "dust": [11, 17, 22, 23],
+}
+WEATHER_CODES = 29
+
+
+def icon_weather(code, size):
+    """The icon for one weather code: sun, moon, cloud, rain, snow, sleet, storm, fog or dust."""
+    group = next((g for g, codes in WEATHER_GROUPS.items() if code in codes), "cloud")
+    im, d, s = _canvas(size)
+    u = s / 100
+    SUN, MOON, CLOUD, RAIN, SNOW = (255, 216, 46, 255), (255, 232, 160, 255), (226, 232, 242, 255), (90, 170, 250, 255), (245, 248, 255, 255)
+
+    def cloud(y0=30, c=CLOUD):
+        d.ellipse((10 * u, (y0 + 18) * u, 46 * u, (y0 + 54) * u), fill=c)
+        d.ellipse((30 * u, y0 * u, 76 * u, (y0 + 46) * u), fill=c)
+        d.ellipse((58 * u, (y0 + 16) * u, 92 * u, (y0 + 50) * u), fill=c)
+        d.rounded_rectangle((26 * u, (y0 + 30) * u, 76 * u, (y0 + 54) * u), radius=10 * u, fill=c)
+
+    if group == "sun":
+        return icon_sun_spiky(size, SUN)
+    if group in ("moon", "cloud_moon"):
+        d.ellipse((14 * u, 10 * u, 86 * u, 82 * u), fill=MOON)
+        d.ellipse((36 * u, 0, 100 * u, 64 * u), fill=(0, 0, 0, 0))
+        if group == "cloud_moon":
+            cloud(42)
+        return _done(im, size)
+    if group == "fog":
+        for k, y in enumerate((22, 42, 62, 82)):
+            _stroke(d, [((12 + 8 * (k % 2)) * u, y * u), ((88 - 8 * (k % 2)) * u, y * u)], 10 * u, CLOUD)
+        return _done(im, size)
+    if group == "dust":
+        for k, y in enumerate((26, 50, 74)):
+            _stroke(d, [(10 * u, y * u), (60 * u, y * u)], 9 * u, (230, 190, 120, 255))
+            d.ellipse((70 * u, (y - 6) * u, 82 * u, (y + 6) * u), fill=(230, 190, 120, 255))
+        return _done(im, size)
+    cloud(8 if group != "cloud" else 18)
+    if group in ("rain", "heavy_rain", "sleet"):
+        xs = (30, 52, 74) if group != "rain" else (36, 64)
+        for x in xs:
+            _stroke(d, [(x * u, 72 * u), ((x - 8) * u, 94 * u)], 8 * u, RAIN)
+    if group in ("snow", "sleet"):
+        for x in ((30, 62) if group == "sleet" else (28, 50, 72)):
+            d.ellipse(((x - 6) * u, 78 * u, (x + 6) * u, 90 * u), fill=SNOW)
+    if group == "storm":
+        d.polygon([(54 * u, 60 * u), (34 * u, 84 * u), (50 * u, 84 * u), (42 * u, 100 * u), (70 * u, 74 * u),
+                   (54 * u, 74 * u), (62 * u, 60 * u)], fill=SUN)
+    return _done(im, size)
+
+
 ICONS = {
     "run": icon_run, "sleep": icon_sleep, "stand": icon_stand, "battery_badge": icon_battery_badge,
     "sun_spiky": icon_sun_spiky, "heart_round": icon_heart_round,
@@ -492,7 +556,7 @@ class Face:
         cropped to the union of their drawn areas, and the widget becomes an IMG_LEVEL over those files."""
         out = []
         for i, w in enumerate(self.widgets):
-            if w["kind"] != "LEVEL" or "frame" not in w:
+            if "frame" not in w:
                 out.append(w)
                 continue
             n = w.get("n", 21)
@@ -544,7 +608,7 @@ class Face:
             "configVersion": "v2",
             "app": {
                 "appId": self.app_id, "appName": self.title, "appType": "watchface",
-                "version": {"code": 3, "name": "1.2.0"}, "vender": "apex",
+                "version": {"code": 4, "name": "1.3.0"}, "vender": "apex",
                 "description": self.description, "icon": "images/preview.png",
             },
             "permissions": [],
@@ -634,6 +698,13 @@ def draw_widget(base, images, face, w):
         if frac > 0:
             arc(w["start"], w["start"] + (w["end"] - w["start"]) * frac, w["color"])
         base.alpha_composite(layer.resize((SIZE, SIZE), Image.LANCZOS))
+    elif k == "HEART_LEVEL":
+        bpm = int(SAMPLE["HEART"][0])
+        frac = 0 if bpm <= 0 else max(0.0, min(1.0, (bpm - w["min"]) / (w["max"] - w["min"])))
+        idx = round(frac * (w["n"] - 1))
+        base.alpha_composite(_open(images, f"{w['dir']}/{idx}.png"), (int(w["x"]), int(w["y"])))
+    elif k == "WEATHER_ICON":
+        base.alpha_composite(_open(images, f"{w['dir']}/{SAMPLE['WEATHER'][0]}.png"), (int(w["x"]), int(w["y"])))
     elif k == "LEVEL":
         frac = SAMPLE[w["type"]][1]
         idx = max(0, min(w["n"] - 1, round(frac * (w["n"] - 1))))
@@ -686,6 +757,7 @@ WatchFace({
       NA: hmUI.show_level.ONLY_NORMAL | hmUI.show_level.ONAL_AOD,
     }
     const ALIGN = { L: hmUI.align.LEFT, C: hmUI.align.CENTER_H, R: hmUI.align.RIGHT }
+    const refresh = []
     SPECS.forEach((w) => {
       const level = LEVEL[w.level || 'N']
       if (w.kind === 'IMG') {
@@ -717,6 +789,26 @@ WatchFace({
         hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
           x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type[w.type], show_level: level,
         })
+      } else if (w.kind === 'HEART_LEVEL') {
+        // An arc drawn by the watch's live heart rate: frame i of n for min..max bpm, frame 0 with no reading.
+        const img = hmUI.createWidget(hmUI.widget.IMG, { x: w.x, y: w.y, src: w.dir + '/0.png', show_level: level })
+        const heart = hmSensor.createSensor(hmSensor.id.HEART)
+        const update = () => {
+          const bpm = heart.last
+          let i = 0
+          if (bpm > 0) i = Math.round(Math.max(0, Math.min(1, (bpm - w.min) / (w.max - w.min))) * (w.n - 1))
+          img.setProperty(hmUI.prop.SRC, w.dir + '/' + i + '.png')
+        }
+        heart.addEventListener(heart.event.LAST, update)
+        refresh.push(update)
+        update()
+      } else if (w.kind === 'WEATHER_ICON') {
+        // The current condition from the watch's weather (synced from the phone), one icon per weather index.
+        const frames = []
+        for (let i = 0; i < w.n; i++) frames.push(w.dir + '/' + i + '.png')
+        hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
+          x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type.WEATHER, show_level: level,
+        })
       } else if (w.kind === 'TEXT') {
         const set = w.set
         const text = {
@@ -747,6 +839,9 @@ WatchFace({
         })
       }
     })
+    if (refresh.length) {
+      hmUI.createWidget(hmUI.widget.WIDGET_DELEGATE, { resume_call: () => refresh.forEach((f) => f()) })
+    }
   },
 
   onInit() {},

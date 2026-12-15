@@ -28,6 +28,24 @@ const SPECS = [
   "dir": "images/level2"
  },
  {
+  "kind": "HEART_LEVEL",
+  "min": 40,
+  "max": 180,
+  "n": 21,
+  "level": "N",
+  "x": 312,
+  "y": 277,
+  "dir": "images/level3"
+ },
+ {
+  "kind": "WEATHER_ICON",
+  "n": 29,
+  "level": "N",
+  "x": 47,
+  "y": 312,
+  "dir": "images/level4"
+ },
+ {
   "kind": "TEXT",
   "x": 73,
   "y": 103,
@@ -139,20 +157,20 @@ const SPECS = [
   "kind": "TIME",
   "hour_set": "hour",
   "minute_set": "minute",
-  "hour_x": 153,
-  "hour_y": 118,
-  "minute_x": 159,
-  "minute_y": 202,
+  "hour_x": 151,
+  "hour_y": 116,
+  "minute_x": 157,
+  "minute_y": 200,
   "level": "N"
  },
  {
   "kind": "TIME",
   "hour_set": "hour_aod",
   "minute_set": "minute_aod",
-  "hour_x": 153,
-  "hour_y": 118,
-  "minute_x": 159,
-  "minute_y": 202,
+  "hour_x": 151,
+  "hour_y": 116,
+  "minute_x": 157,
+  "minute_y": 200,
   "level": "A"
  }
 ]
@@ -171,6 +189,7 @@ WatchFace({
       NA: hmUI.show_level.ONLY_NORMAL | hmUI.show_level.ONAL_AOD,
     }
     const ALIGN = { L: hmUI.align.LEFT, C: hmUI.align.CENTER_H, R: hmUI.align.RIGHT }
+    const refresh = []
     SPECS.forEach((w) => {
       const level = LEVEL[w.level || 'N']
       if (w.kind === 'IMG') {
@@ -202,6 +221,26 @@ WatchFace({
         hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
           x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type[w.type], show_level: level,
         })
+      } else if (w.kind === 'HEART_LEVEL') {
+        // An arc drawn by the watch's live heart rate: frame i of n for min..max bpm, frame 0 with no reading.
+        const img = hmUI.createWidget(hmUI.widget.IMG, { x: w.x, y: w.y, src: w.dir + '/0.png', show_level: level })
+        const heart = hmSensor.createSensor(hmSensor.id.HEART)
+        const update = () => {
+          const bpm = heart.last
+          let i = 0
+          if (bpm > 0) i = Math.round(Math.max(0, Math.min(1, (bpm - w.min) / (w.max - w.min))) * (w.n - 1))
+          img.setProperty(hmUI.prop.SRC, w.dir + '/' + i + '.png')
+        }
+        heart.addEventListener(heart.event.LAST, update)
+        refresh.push(update)
+        update()
+      } else if (w.kind === 'WEATHER_ICON') {
+        // The current condition from the watch's weather (synced from the phone), one icon per weather index.
+        const frames = []
+        for (let i = 0; i < w.n; i++) frames.push(w.dir + '/' + i + '.png')
+        hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
+          x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type.WEATHER, show_level: level,
+        })
       } else if (w.kind === 'TEXT') {
         const set = w.set
         const text = {
@@ -232,6 +271,9 @@ WatchFace({
         })
       }
     })
+    if (refresh.length) {
+      hmUI.createWidget(hmUI.widget.WIDGET_DELEGATE, { resume_call: () => refresh.forEach((f) => f()) })
+    }
   },
 
   onInit() {},
