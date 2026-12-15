@@ -31,11 +31,11 @@ cut off.
 npm i -g @zeppos/zeus-cli
 python3 tools/faces.py                          # draws images, previews and code for the five newer faces
 python3 tools/make_orbit_assets.py apex-orbit   # Apex Orbit
-cd <face> && zeus build                         # the .zab lands in dist/
+cd <face> && node ../tools/preview_build.js <dir with node_modules/@zeppos/zeus-cli>   # preview .zab lands in dist/
 python3 tools/make_qr.py imcheran22/amazfit-faces main
 ```
 
-`install/*.zip` is the single-device package from the `.zab`, the file the Zepp app downloads.
+`install/*.zip` is the single-device package from the `.zab`, the file the Zepp app downloads. It must be a **preview** build: a plain `zeus build` makes a store-upload package that the watch refuses after "Transferring". A preview package can be installed for 48 hours after it is built; rebuild and push again after that.
 
 ## Credits
 
