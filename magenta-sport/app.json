@@ -5,8 +5,8 @@
     "appName": "Magenta Sport",
     "appType": "watchface",
     "version": {
-      "code": 2,
-      "name": "1.1.0"
+      "code": 3,
+      "name": "1.2.0"
     },
     "vender": "apex",
     "description": "Tall time, step scale, heart, SpO2, weather, calories, battery",

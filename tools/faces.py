@@ -71,19 +71,23 @@ def confetti():
         im.alpha_composite(riding_arc(200, 250, 0.76, YELLOW, sun))    # weather: a fixed band (no range to fill)
         im.alpha_composite(riding_arc(148, 110, 0.0, PINK, heart))     # heart: a fixed band, as in the reference
 
-    box = (78, 98)
+    # The clock: rounded digits squeezed to the reference's proportions. The minutes carry a black keyline and tuck
+    # under the hours by a few pixels, shifted right, so they read as a separate layer floating over the hours.
+    box = (74, 102)
+    clock = dict(hscale=0.88)
     sets = {
-        "hour": GlyphSet("hour", "fredoka-time", 130, HOUR, box),
-        "minute": GlyphSet("minute", "fredoka-time", 130, MINUTE, box),
-        "hour_aod": GlyphSet("hour_aod", "fredoka-time", 130, dim(HOUR, 0.6), box),
-        "minute_aod": GlyphSet("minute_aod", "fredoka-time", 130, dim(MINUTE, 0.6), box),
-        "num": small_set("num", "fredoka-value", 34, WHITE, (18, 32), (170, 168, 166)),
+        "hour": GlyphSet("hour", "rounded-xb", 124, HOUR, box, **clock),
+        "minute": GlyphSet("minute", "rounded-xb", 124, MINUTE, box, keyline=3, **clock),
+        "hour_aod": GlyphSet("hour_aod", "rounded-xb", 124, dim(HOUR, 0.6), box, **clock),
+        "minute_aod": GlyphSet("minute_aod", "rounded-xb", 124, dim(MINUTE, 0.6), box, keyline=3, **clock),
+        "num": small_set("num", "rounded-md", 34, WHITE, (19, 32), (170, 168, 166)),
     }
-    sets["num"].extras["h"] = ("h", 18, WHITE)
+    sets["num"].hscale = 0.9
+    sets["num"].extras["h"] = ("h", 19, WHITE)
     sets["num"].extras["pct"] = ("%", 26, WHITE)
-    labels = {"week": LabelSet("week", "fredoka-label", 27, ORANGE, (66, 30))}
+    labels = {"week": LabelSet("week", "rounded-xb", 26, ORANGE, (66, 30))}
     icons = {"run": ("run", 36, rgba(BLUE)), "sleep": ("sleep", 32, rgba(BLUE)), "stand": ("stand", 34, rgba(BLUE))}
-    hx = C - box[0]
+    hx, hy, mx, my = C - box[0], 118, C - box[0] + 6, 202   # minutes overlap the hours by ~8 px, 6 px to the right
     widgets = [
         {"kind": "IMG", "src": "images/bg/bg.png", "x": 0, "y": 0, "level": "N"},
         {"kind": "LEVEL", "type": "STEP", "n": 21, "level": "N",
@@ -99,10 +103,10 @@ def confetti():
         icon_at("stand", C, C + BD - 20, 34), text_center(C, C + BD + 5, 90, "num", "STAND"),
         {"kind": "WEEK", "labels": "week", "x": C - BD - 33, "y": C - 36, "level": "NA"},
         {"kind": "DAY", "set": "num", "x": C - BD - 20, "y": C + 5, "level": "NA"},
-        {"kind": "TIME", "hour_set": "hour", "minute_set": "minute", "hour_x": hx, "hour_y": 123,
-         "minute_x": hx, "minute_y": 219, "level": "N"},
-        {"kind": "TIME", "hour_set": "hour_aod", "minute_set": "minute_aod", "hour_x": hx, "hour_y": 123,
-         "minute_x": hx, "minute_y": 219, "level": "A"},
+        {"kind": "TIME", "hour_set": "hour", "minute_set": "minute", "hour_x": hx, "hour_y": hy,
+         "minute_x": mx, "minute_y": my, "level": "N"},
+        {"kind": "TIME", "hour_set": "hour_aod", "minute_set": "minute_aod", "hour_x": hx, "hour_y": hy,
+         "minute_x": mx, "minute_y": my, "level": "A"},
     ]
     face = Face("confetti", "Confetti", "Cream and peach stacked time, steps, battery, weather and heart arcs, "
                 "active minutes, sleep, stand hours and date", 1078422, background, sets, labels, icons, widgets)

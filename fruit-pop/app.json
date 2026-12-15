@@ -5,8 +5,8 @@
     "appName": "Fruit Pop",
     "appType": "watchface",
     "version": {
-      "code": 2,
-      "name": "1.1.0"
+      "code": 3,
+      "name": "1.2.0"
     },
     "vender": "apex",
     "description": "Lavender time, bright arcs, fruit and flower bubbles",

@@ -6,7 +6,7 @@ Original watch faces for the **Amazfit GTR 3** (Zepp OS 1.0, round 454 × 454), 
 | Face | Preview | Always-on | Shows | Install QR |
 |---|---|---|---|---|
 | Apex Orbit | ![](previews/apex-orbit.png) | ![](previews/apex-orbit-aod.png) | steps ring, date, heart, steps, battery | `install/apex-orbit-gtr3.qr.png` |
-| Confetti | ![](previews/confetti.png) | ![](previews/confetti-aod.png) | cream-over-peach stacked time; steps and battery arcs whose icon rides the progress; weather and heart bands; active (fat-burn) minutes, sleep hours, stand hours, weekday and date | `install/confetti-gtr3.qr.png` |
+| Confetti | ![](previews/confetti.png) | ![](previews/confetti-aod.png) | cream-over-peach stacked time, the minutes floating over the hours behind a black keyline; steps and battery arcs whose icon rides the progress; weather and heart bands; active (fat-burn) minutes, sleep hours, stand hours, weekday and date | `install/confetti-gtr3.qr.png` |
 | Fruit Pop | ![](previews/fruit-pop.png) | ![](previews/fruit-pop-aod.png) | stacked time, steps and battery arcs, heart, weather, date, fruit bubbles | `install/fruit-pop-gtr3.qr.png` |
 | Magenta Sport | ![](previews/magenta-sport.png) | ![](previews/magenta-sport-aod.png) | tall time, step scale, heart, SpO2, weather, calories, battery | `install/magenta-sport-gtr3.qr.png` |
 | Petal Rings | ![](previews/petal-rings.png) | ![](previews/petal-rings-aod.png) | steps, calories and battery rings, time, date, distance, heart, steps, calories | `install/petal-rings-gtr3.qr.png` |
@@ -41,5 +41,6 @@ python3 tools/make_qr.py imcheran22/amazfit-faces main
 
 Fonts, all under the SIL Open Font License 1.1:
 [Inter](https://rsms.me/inter/) (system package), and in `fonts/`
+[M PLUS Rounded 1c](https://github.com/coz-m/MPLUS_FONTS) (Confetti's clock and values; `fonts/OFL-MPLUSRounded1c.txt`),
 [Fredoka](https://github.com/hafontia/Fredoka-One), static and variable (`fonts/OFL-Fredoka.txt`), and
 [Barlow Condensed](https://github.com/jpt/barlow) (`fonts/OFL-BarlowCondensed.txt`).

@@ -5,8 +5,8 @@
     "appName": "Confetti",
     "appType": "watchface",
     "version": {
-      "code": 2,
-      "name": "1.1.0"
+      "code": 3,
+      "name": "1.2.0"
     },
     "vender": "apex",
     "description": "Cream and peach stacked time, steps, battery, weather and heart arcs, active minutes, sleep, stand hours and date",

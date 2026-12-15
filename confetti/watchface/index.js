@@ -139,20 +139,20 @@ const SPECS = [
   "kind": "TIME",
   "hour_set": "hour",
   "minute_set": "minute",
-  "hour_x": 149,
-  "hour_y": 123,
-  "minute_x": 149,
-  "minute_y": 219,
+  "hour_x": 153,
+  "hour_y": 118,
+  "minute_x": 159,
+  "minute_y": 202,
   "level": "N"
  },
  {
   "kind": "TIME",
   "hour_set": "hour_aod",
   "minute_set": "minute_aod",
-  "hour_x": 149,
-  "hour_y": 123,
-  "minute_x": 149,
-  "minute_y": 219,
+  "hour_x": 153,
+  "hour_y": 118,
+  "minute_x": 159,
+  "minute_y": 202,
   "level": "A"
  }
 ]

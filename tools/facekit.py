@@ -34,6 +34,8 @@ FONTS = {
     "fredoka-time": (str(ROOT / "fonts" / "Fredoka-Variable.ttf"), 620, 94),
     "fredoka-value": (str(ROOT / "fonts" / "Fredoka-Variable.ttf"), 480, 84),
     "fredoka-label": (str(ROOT / "fonts" / "Fredoka-Variable.ttf"), 640, 100),
+    "rounded-xb": str(ROOT / "fonts" / "MPLUSRounded1c-ExtraBold.ttf"),
+    "rounded-md": str(ROOT / "fonts" / "MPLUSRounded1c-Medium.ttf"),
 }
 WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
@@ -98,27 +100,36 @@ def vgradient(size, top, bottom, y0=0, y1=None):
     return col.resize((w, h))
 
 
-def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0, top=None, shadow=0, bold=0) -> Image.Image:
+def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0, top=None, shadow=0, bold=0, hscale=1.0,
+          keyline=0) -> Image.Image:
     """Text centred in a fixed box on a shared baseline, drawn at 4x and reduced.
     [top]: the colour at the top of the glyph, blending down to [color]. [shadow]: alpha of a soft drop shadow.
-    [bold]: extra weight in pixels. With [outline], only the outline is drawn."""
+    [bold]: extra weight in pixels. [hscale]: horizontal squeeze (0.88 = 12 % narrower).
+    [keyline]: an opaque black ring this many pixels wide around the glyph, so that where it overlaps another layer it
+    cuts a clean gap: the "floating" stacked-digit look. With [outline], only the outline is drawn."""
     w, h = box
     s = 4
     big = scaled(f, s)
-    mask = Image.new("L", (w * s, h * s), 0)
-    d = ImageDraw.Draw(mask)
-    tw = d.textlength(text, font=big)
-    pos = ((w * s - tw) / 2, h * s * baseline)
+    cw = int(round(w * s / hscale))  # draw wide, then squeeze to the box
+
+    def draw(stroke):
+        m = Image.new("L", (cw, h * s), 0)
+        dd = ImageDraw.Draw(m)
+        tw = dd.textlength(text, font=big)
+        dd.text(((cw - tw) / 2, h * s * baseline), text, font=big, fill=255, anchor="ls",
+                stroke_width=int(round(stroke * s)), stroke_fill=255)
+        return m.resize((w * s, h * s), Image.LANCZOS) if cw != w * s else m
+
     if outline:
-        d.text(pos, text, font=big, fill=255, anchor="ls", stroke_width=outline * s, stroke_fill=255)
-        inner = Image.new("L", mask.size, 0)
-        ImageDraw.Draw(inner).text(pos, text, font=big, fill=255, anchor="ls")
-        mask = ImageChops.subtract(mask, inner)
+        mask = ImageChops.subtract(draw(outline), draw(0))
     else:
-        d.text(pos, text, font=big, fill=255, anchor="ls", stroke_width=int(bold * s), stroke_fill=255)
+        mask = draw(bold)
     cap_top = h * s * baseline - f.size * s * 0.74
     fill = vgradient(mask.size, top or color, color, int(cap_top), int(h * s * baseline))
     out = Image.new("RGBA", mask.size, (0, 0, 0, 0))
+    if keyline:
+        ring = draw(bold + keyline)
+        out = Image.composite(Image.new("RGBA", mask.size, (0, 0, 0, 255)), out, ring)
     if shadow:
         sh = Image.new("L", mask.size, 0)
         sh.paste(mask, (0, int(2.5 * s)))
@@ -128,7 +139,7 @@ def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0, top=None, sha
     return out.resize((w, h), Image.LANCZOS)
 
 
-def fit_baseline(f, texts, box, *, pad=0.0, name=""):
+def fit_baseline(f, texts, box, *, pad=0.0, name="", hscale=1.0):
     """The baseline (as a fraction of the box height) that centres [texts] vertically in [box]; fails loudly when any of
     them would be cut off, so no digit is ever clipped on the watch."""
     w, h = box
@@ -137,8 +148,12 @@ def fit_baseline(f, texts, box, *, pad=0.0, name=""):
         l, tp, r, b = f.getbbox(t, anchor="ls")
         tops.append(tp)
         bottoms.append(b)
-        if r - l + 2 * (pad - 1) > w:  # the bounding box already includes the side bearing
-            raise ValueError(f"{name}: '{t}' is {r - l + 2 * (pad - 1):.0f}px wide, box is {w}px")
+        probe = Image.new("L", (int(r - l) + 40, int(b - tp) + 40), 0)  # measure the ink, not the advance
+        ImageDraw.Draw(probe).text((20, 20 - tp), t, font=f, fill=255, anchor="ls")
+        ink = probe.getbbox()
+        need = (ink[2] - ink[0]) * hscale + 2 * (pad - 0.5)
+        if need > w:
+            raise ValueError(f"{name}: '{t}' is {need:.0f}px wide with its margin, box is {w}px")
     asc, desc = -min(tops), max(bottoms)
     if asc + desc + 2 * pad > h:
         raise ValueError(f"{name}: glyphs need {asc + desc + 2 * pad:.0f}px of height, box is {h}px")
@@ -150,18 +165,21 @@ class GlyphSet:
     in the box (unless [baseline] is given), and the build stops if one does not fit."""
 
     def __init__(self, name, font_name, size, color, box, *, outline=0, extras=None, baseline=None, top=None, shadow=0,
-                 bold=0):
+                 bold=0, hscale=1.0, keyline=0):
         self.name, self.font_name, self.size, self.color, self.box = name, font_name, size, color, box
         self.outline, self.baseline, self.top, self.shadow, self.bold = outline, baseline, top, shadow, bold
+        self.hscale, self.keyline = hscale, keyline
         self.extras = extras or {}
 
     def write(self, images: Path):
         folder = images / self.name
         folder.mkdir(parents=True, exist_ok=True)
         f = font(self.font_name, self.size)
-        extra = max(self.outline, self.bold) + 1
-        base = self.baseline or fit_baseline(f, [str(i) for i in range(10)], self.box, pad=extra, name=self.name)
-        style = dict(baseline=base, outline=self.outline, shadow=self.shadow, bold=self.bold)
+        extra = max(self.outline, self.bold) + self.keyline + 1
+        base = self.baseline or fit_baseline(f, [str(i) for i in range(10)], self.box, pad=extra, name=self.name,
+                                             hscale=self.hscale)
+        style = dict(baseline=base, outline=self.outline, shadow=self.shadow, bold=self.bold, hscale=self.hscale,
+                     keyline=self.keyline)
         for i in range(10):
             glyph(str(i), f, self.box, self.color, top=self.top, **style).save(folder / f"{i}.png")
         for key, (text, width, color) in self.extras.items():
@@ -526,7 +544,7 @@ class Face:
             "configVersion": "v2",
             "app": {
                 "appId": self.app_id, "appName": self.title, "appType": "watchface",
-                "version": {"code": 2, "name": "1.1.0"}, "vender": "apex",
+                "version": {"code": 3, "name": "1.2.0"}, "vender": "apex",
                 "description": self.description, "icon": "images/preview.png",
             },
             "permissions": [],
