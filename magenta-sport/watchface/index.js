@@ -40,9 +40,9 @@ const SPECS = [
   "kind": "TIME",
   "hour_set": "hour",
   "minute_set": "minute",
-  "hour_x": 153,
+  "hour_x": 149,
   "hour_y": 92,
-  "minute_x": 153,
+  "minute_x": 149,
   "minute_y": 216,
   "level": "N"
  },
@@ -50,9 +50,9 @@ const SPECS = [
   "kind": "TIME",
   "hour_set": "hour_aod",
   "minute_set": "minute_aod",
-  "hour_x": 153,
+  "hour_x": 149,
   "hour_y": 92,
-  "minute_x": 153,
+  "minute_x": 149,
   "minute_y": 216,
   "level": "A"
  },
@@ -189,6 +189,12 @@ WatchFace({
         if (w.type) arc.type = hmUI.data_type[w.type]
         else arc.level = w.value === undefined ? 100 : w.value
         hmUI.createWidget(hmUI.widget.ARC_PROGRESS, arc)
+      } else if (w.kind === 'LEVEL') {
+        const frames = []
+        for (let i = 0; i < w.n; i++) frames.push(w.dir + '/' + i + '.png')
+        hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
+          x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type[w.type], show_level: level,
+        })
       } else if (w.kind === 'TEXT') {
         const set = w.set
         const text = {

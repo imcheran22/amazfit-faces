@@ -10,60 +10,38 @@ const SPECS = [
   "level": "N"
  },
  {
-  "kind": "ARC",
-  "cx": 227,
-  "cy": 227,
-  "r": 210,
-  "width": 10,
-  "start": 291,
-  "end": 339,
-  "color": 4957170,
-  "track": 2632498,
+  "kind": "LEVEL",
   "type": "STEP",
-  "level": "N"
+  "n": 21,
+  "level": "N",
+  "x": 33,
+  "y": 36,
+  "dir": "images/level1"
  },
  {
-  "kind": "IMG",
-  "x": 20,
-  "y": 173,
+  "kind": "LEVEL",
+  "type": "BATTERY",
+  "n": 21,
   "level": "N",
-  "src": "images/icon/steps.png"
+  "x": 291,
+  "y": 38,
+  "dir": "images/level2"
  },
  {
   "kind": "TEXT",
-  "x": 67,
-  "y": 94,
-  "w": 84,
+  "x": 73,
+  "y": 103,
+  "w": 90,
   "align": "C",
   "set": "num",
   "type": "STEP",
   "level": "N"
  },
  {
-  "kind": "ARC",
-  "cx": 227,
-  "cy": 227,
-  "r": 210,
-  "width": 10,
-  "start": 21,
-  "end": 69,
-  "color": 6149606,
-  "track": 2632498,
-  "type": "BATTERY",
-  "level": "N"
- },
- {
-  "kind": "IMG",
-  "x": 256,
-  "y": 20,
-  "level": "N",
-  "src": "images/icon/battery.png"
- },
- {
   "kind": "TEXT",
-  "x": 302,
-  "y": 94,
-  "w": 84,
+  "x": 291,
+  "y": 103,
+  "w": 90,
   "align": "C",
   "set": "num",
   "type": "BATTERY",
@@ -71,60 +49,10 @@ const SPECS = [
   "unit": "pct"
  },
  {
-  "kind": "ARC",
-  "cx": 227,
-  "cy": 227,
-  "r": 210,
-  "width": 10,
-  "start": 111,
-  "end": 159,
-  "color": 16079982,
-  "track": 2632498,
-  "value": 100,
-  "level": "N"
- },
- {
-  "kind": "IMG",
-  "x": 409,
-  "y": 256,
-  "level": "N",
-  "src": "images/icon/heart.png"
- },
- {
   "kind": "TEXT",
-  "x": 302,
-  "y": 329,
-  "w": 84,
-  "align": "C",
-  "set": "num",
-  "type": "HEART",
-  "level": "N"
- },
- {
-  "kind": "ARC",
-  "cx": 227,
-  "cy": 227,
-  "r": 210,
-  "width": 10,
-  "start": 201,
-  "end": 249,
-  "color": 16436806,
-  "track": 2632498,
-  "value": 100,
-  "level": "N"
- },
- {
-  "kind": "IMG",
-  "x": 173,
-  "y": 409,
-  "level": "N",
-  "src": "images/icon/sun.png"
- },
- {
-  "kind": "TEXT",
-  "x": 67,
-  "y": 329,
-  "w": 84,
+  "x": 84,
+  "y": 318,
+  "w": 80,
   "align": "C",
   "set": "num",
   "type": "WEATHER_CURRENT",
@@ -132,88 +60,99 @@ const SPECS = [
   "unit": "deg"
  },
  {
-  "kind": "IMG",
-  "x": 215,
-  "y": 35,
-  "level": "N",
-  "src": "images/icon/flame.png"
- },
- {
   "kind": "TEXT",
-  "x": 189,
-  "y": 61,
-  "w": 76,
+  "x": 290,
+  "y": 318,
+  "w": 80,
   "align": "C",
   "set": "num",
-  "type": "CAL",
+  "type": "HEART",
   "level": "N"
  },
  {
   "kind": "IMG",
-  "x": 380,
-  "y": 200,
+  "x": 209,
+  "y": 27,
   "level": "N",
-  "src": "images/icon/drop.png"
+  "src": "images/icon/run.png"
  },
  {
   "kind": "TEXT",
-  "x": 354,
-  "y": 226,
-  "w": 76,
+  "x": 182,
+  "y": 70,
+  "w": 90,
   "align": "C",
   "set": "num",
-  "type": "SPO2",
+  "type": "FAT_BURN",
   "level": "N"
  },
  {
   "kind": "IMG",
-  "x": 215,
-  "y": 365,
+  "x": 373,
+  "y": 191,
   "level": "N",
-  "src": "images/icon/bolt.png"
+  "src": "images/icon/sleep.png"
  },
  {
   "kind": "TEXT",
-  "x": 189,
-  "y": 391,
-  "w": 76,
+  "x": 344,
+  "y": 232,
+  "w": 90,
   "align": "C",
   "set": "num",
-  "type": "PAI_WEEKLY",
+  "type": "SLEEP",
+  "level": "N",
+  "unit": "h"
+ },
+ {
+  "kind": "IMG",
+  "x": 210,
+  "y": 352,
+  "level": "N",
+  "src": "images/icon/stand.png"
+ },
+ {
+  "kind": "TEXT",
+  "x": 182,
+  "y": 394,
+  "w": 90,
+  "align": "C",
+  "set": "num",
+  "type": "STAND",
   "level": "N"
  },
  {
   "kind": "WEEK",
   "labels": "week",
   "x": 32,
-  "y": 199,
+  "y": 191,
   "level": "NA"
  },
  {
   "kind": "DAY",
   "set": "num",
   "x": 45,
-  "y": 228,
+  "y": 232,
   "level": "NA"
  },
  {
   "kind": "TIME",
   "hour_set": "hour",
   "minute_set": "minute",
-  "hour_x": 145,
-  "hour_y": 112,
-  "minute_x": 145,
-  "minute_y": 226,
+  "hour_x": 149,
+  "hour_y": 123,
+  "minute_x": 149,
+  "minute_y": 219,
   "level": "N"
  },
  {
   "kind": "TIME",
   "hour_set": "hour_aod",
   "minute_set": "minute_aod",
-  "hour_x": 145,
-  "hour_y": 112,
-  "minute_x": 145,
-  "minute_y": 226,
+  "hour_x": 149,
+  "hour_y": 123,
+  "minute_x": 149,
+  "minute_y": 219,
   "level": "A"
  }
 ]
@@ -257,6 +196,12 @@ WatchFace({
         if (w.type) arc.type = hmUI.data_type[w.type]
         else arc.level = w.value === undefined ? 100 : w.value
         hmUI.createWidget(hmUI.widget.ARC_PROGRESS, arc)
+      } else if (w.kind === 'LEVEL') {
+        const frames = []
+        for (let i = 0; i < w.n; i++) frames.push(w.dir + '/' + i + '.png')
+        hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
+          x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type[w.type], show_level: level,
+        })
       } else if (w.kind === 'TEXT') {
         const set = w.set
         const text = {

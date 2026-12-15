@@ -129,7 +129,7 @@ const SPECS = [
  {
   "kind": "DAY",
   "set": "date",
-  "x": 312,
+  "x": 314,
   "y": 318,
   "level": "NA"
  }
@@ -174,6 +174,12 @@ WatchFace({
         if (w.type) arc.type = hmUI.data_type[w.type]
         else arc.level = w.value === undefined ? 100 : w.value
         hmUI.createWidget(hmUI.widget.ARC_PROGRESS, arc)
+      } else if (w.kind === 'LEVEL') {
+        const frames = []
+        for (let i = 0; i < w.n; i++) frames.push(w.dir + '/' + i + '.png')
+        hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
+          x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type[w.type], show_level: level,
+        })
       } else if (w.kind === 'TEXT') {
         const set = w.set
         const text = {

@@ -5,11 +5,11 @@
     "appName": "Confetti",
     "appType": "watchface",
     "version": {
-      "code": 1,
-      "name": "1.0.0"
+      "code": 2,
+      "name": "1.1.0"
     },
     "vender": "apex",
-    "description": "Stacked time, colour arcs and data bubbles",
+    "description": "Cream and peach stacked time, steps, battery, weather and heart arcs, active minutes, sleep, stand hours and date",
     "icon": "images/preview.png"
   },
   "permissions": [],

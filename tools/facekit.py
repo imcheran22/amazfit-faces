@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 SIZE = 454
 C = SIZE // 2
@@ -29,6 +30,10 @@ FONTS = {
     "fredoka-semibold": str(ROOT / "fonts" / "Fredoka-SemiBold.ttf"),
     "barlow-semibold": str(ROOT / "fonts" / "BarlowCondensed-SemiBold.ttf"),
     "barlow-medium": str(ROOT / "fonts" / "BarlowCondensed-Medium.ttf"),
+    # Fredoka variable: (file, weight 300-700, width 75-125)
+    "fredoka-time": (str(ROOT / "fonts" / "Fredoka-Variable.ttf"), 620, 94),
+    "fredoka-value": (str(ROOT / "fonts" / "Fredoka-Variable.ttf"), 480, 84),
+    "fredoka-label": (str(ROOT / "fonts" / "Fredoka-Variable.ttf"), 640, 100),
 }
 WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
@@ -37,6 +42,7 @@ SAMPLE = {
     "time": "1008", "week": 1, "day": "15",
     "STEP": ("7620", 0.76), "CAL": ("412", 0.69), "BATTERY": ("53", 0.53), "HEART": ("72", None),
     "SPO2": ("97", None), "PAI_WEEKLY": ("64", 0.64), "WEATHER_CURRENT": ("23", None), "DISTANCE": ("5.4", None),
+    "FAT_BURN": ("37", None), "SLEEP": ("7.5", None), "STAND": ("6", None),
 }
 
 
@@ -48,65 +54,137 @@ def dim(c, f=0.5):
     return (int(c[0] * f), int(c[1] * f), int(c[2] * f), 255)
 
 
-def font(name: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(FONTS[name], size)
+def font(name: str, size: float) -> ImageFont.FreeTypeFont:
+    """A font by name; variable fonts are listed as (path, weight, width)."""
+    spec = FONTS[name]
+    if isinstance(spec, tuple):
+        path, weight, width = spec
+        f = ImageFont.truetype(path, size)
+        f.set_variation_by_axes([weight, width])
+    else:
+        f = ImageFont.truetype(spec, size)
+    f.apex_name = name
+    return f
+
+
+def scaled(f: ImageFont.FreeTypeFont, k: int) -> ImageFont.FreeTypeFont:
+    """The same font (variation included) at k times the size."""
+    return font(f.apex_name, f.size * k)
 
 
 # --- glyph sets -----------------------------------------------------------------------------------------------------
 
-def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0) -> Image.Image:
-    """Text centred in a fixed box on a shared baseline. With [outline], only the outline is drawn."""
+def mix(a, b, t):
+    """Colour a..b at t (0..1)."""
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+def lighten(c, t=0.3):
+    return mix(c, (255, 255, 255), t)
+
+
+def darken(c, t=0.3):
+    return mix(c, (0, 0, 0), t)
+
+
+def vgradient(size, top, bottom, y0=0, y1=None):
+    """An RGBA image filled top -> bottom between rows y0 and y1 (clamped outside)."""
+    w, h = size
+    y1 = h if y1 is None else y1
+    col = Image.new("RGBA", (1, h))
+    for y in range(h):
+        t = min(1.0, max(0.0, (y - y0) / max(1, y1 - y0)))
+        col.putpixel((0, y), rgba(mix(top, bottom, t)))
+    return col.resize((w, h))
+
+
+def glyph(text, f, box, color, *, baseline=0.86, outline: int = 0, top=None, shadow=0, bold=0) -> Image.Image:
+    """Text centred in a fixed box on a shared baseline, drawn at 4x and reduced.
+    [top]: the colour at the top of the glyph, blending down to [color]. [shadow]: alpha of a soft drop shadow.
+    [bold]: extra weight in pixels. With [outline], only the outline is drawn."""
     w, h = box
-    s = 2
-    im = Image.new("RGBA", (w * s, h * s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    big = f.font_variant(size=f.size * s)
+    s = 4
+    big = scaled(f, s)
+    mask = Image.new("L", (w * s, h * s), 0)
+    d = ImageDraw.Draw(mask)
     tw = d.textlength(text, font=big)
     pos = ((w * s - tw) / 2, h * s * baseline)
     if outline:
-        d.text(pos, text, font=big, fill=(0, 0, 0, 0), anchor="ls", stroke_width=outline * s, stroke_fill=rgba(color))
-        # cut the inside back out, so only the ring of the stroke stays
-        mask = Image.new("L", im.size, 0)
-        ImageDraw.Draw(mask).text(pos, text, font=big, fill=255, anchor="ls")
-        im.putalpha(Image.composite(Image.new("L", im.size, 0), im.getchannel("A"), mask))
+        d.text(pos, text, font=big, fill=255, anchor="ls", stroke_width=outline * s, stroke_fill=255)
+        inner = Image.new("L", mask.size, 0)
+        ImageDraw.Draw(inner).text(pos, text, font=big, fill=255, anchor="ls")
+        mask = ImageChops.subtract(mask, inner)
     else:
-        d.text(pos, text, font=big, fill=rgba(color), anchor="ls")
-    return im.resize((w, h), Image.LANCZOS)
+        d.text(pos, text, font=big, fill=255, anchor="ls", stroke_width=int(bold * s), stroke_fill=255)
+    cap_top = h * s * baseline - f.size * s * 0.74
+    fill = vgradient(mask.size, top or color, color, int(cap_top), int(h * s * baseline))
+    out = Image.new("RGBA", mask.size, (0, 0, 0, 0))
+    if shadow:
+        sh = Image.new("L", mask.size, 0)
+        sh.paste(mask, (0, int(2.5 * s)))
+        sh = sh.filter(ImageFilter.GaussianBlur(3 * s)).point(lambda v: v * shadow // 255)
+        out = Image.composite(Image.new("RGBA", mask.size, (0, 0, 0, 255)), out, sh)
+    out.alpha_composite(Image.composite(fill, Image.new("RGBA", mask.size, (0, 0, 0, 0)), mask))
+    return out.resize((w, h), Image.LANCZOS)
+
+
+def fit_baseline(f, texts, box, *, pad=0.0, name=""):
+    """The baseline (as a fraction of the box height) that centres [texts] vertically in [box]; fails loudly when any of
+    them would be cut off, so no digit is ever clipped on the watch."""
+    w, h = box
+    tops, bottoms = [], []
+    for t in texts:
+        l, tp, r, b = f.getbbox(t, anchor="ls")
+        tops.append(tp)
+        bottoms.append(b)
+        if r - l + 2 * (pad - 1) > w:  # the bounding box already includes the side bearing
+            raise ValueError(f"{name}: '{t}' is {r - l + 2 * (pad - 1):.0f}px wide, box is {w}px")
+    asc, desc = -min(tops), max(bottoms)
+    if asc + desc + 2 * pad > h:
+        raise ValueError(f"{name}: glyphs need {asc + desc + 2 * pad:.0f}px of height, box is {h}px")
+    return ((h - asc - desc) / 2 + asc) / h
 
 
 class GlyphSet:
-    """Digits 0-9 plus extra symbols, each a fixed-size image, in images/<name>/."""
+    """Digits 0-9 plus extra symbols, each a fixed-size image, in images/<name>/. The digits are measured and centred
+    in the box (unless [baseline] is given), and the build stops if one does not fit."""
 
-    def __init__(self, name, font_name, size, color, box, *, outline=0, extras=None, baseline=0.86):
+    def __init__(self, name, font_name, size, color, box, *, outline=0, extras=None, baseline=None, top=None, shadow=0,
+                 bold=0):
         self.name, self.font_name, self.size, self.color, self.box = name, font_name, size, color, box
-        self.outline, self.baseline = outline, baseline
+        self.outline, self.baseline, self.top, self.shadow, self.bold = outline, baseline, top, shadow, bold
         self.extras = extras or {}
 
     def write(self, images: Path):
         folder = images / self.name
         folder.mkdir(parents=True, exist_ok=True)
         f = font(self.font_name, self.size)
+        extra = max(self.outline, self.bold) + 1
+        base = self.baseline or fit_baseline(f, [str(i) for i in range(10)], self.box, pad=extra, name=self.name)
+        style = dict(baseline=base, outline=self.outline, shadow=self.shadow, bold=self.bold)
         for i in range(10):
-            glyph(str(i), f, self.box, self.color, baseline=self.baseline, outline=self.outline).save(folder / f"{i}.png")
+            glyph(str(i), f, self.box, self.color, top=self.top, **style).save(folder / f"{i}.png")
         for key, (text, width, color) in self.extras.items():
-            glyph(text, f, (width, self.box[1]), color or self.color, baseline=self.baseline, outline=self.outline).save(folder / f"{key}.png")
+            top = self.top if not color or color == self.color else None
+            glyph(text, f, (width, self.box[1]), color or self.color, top=top, **style).save(folder / f"{key}.png")
 
     def path(self, ch: str) -> str:
         return f"images/{self.name}/{ch}.png"
 
 
 class LabelSet:
-    """Seven weekday labels in images/<name>/1..7.png."""
+    """Seven weekday labels in images/<name>/1..7.png, measured and centred like the digits."""
 
-    def __init__(self, name, font_name, size, color, box):
-        self.name, self.font_name, self.size, self.color, self.box = name, font_name, size, color, box
+    def __init__(self, name, font_name, size, color, box, *, bold=0):
+        self.name, self.font_name, self.size, self.color, self.box, self.bold = name, font_name, size, color, box, bold
 
     def write(self, images: Path):
         folder = images / self.name
         folder.mkdir(parents=True, exist_ok=True)
         f = font(self.font_name, self.size)
+        base = fit_baseline(f, WEEKDAYS, self.box, pad=self.bold + 1, name=self.name)
         for i, day in enumerate(WEEKDAYS, start=1):
-            glyph(day, f, self.box, self.color).save(folder / f"{i}.png")
+            glyph(day, f, self.box, self.color, baseline=base, bold=self.bold).save(folder / f"{i}.png")
 
 
 # --- icons (drawn at 4x, then reduced) ------------------------------------------------------------------------------
@@ -117,8 +195,14 @@ def _canvas(size):
     return im, ImageDraw.Draw(im), s
 
 
-def _done(im, size):
-    return im.resize((size, size), Image.LANCZOS)
+def _done(im, size, shade=False):
+    """Reduce, with a light top-to-bottom shade so flat icons pick up some depth."""
+    im = im.resize((size, size), Image.LANCZOS)
+    if not shade:
+        return im
+    light = vgradient(im.size, (255, 255, 255), (0, 0, 0))
+    lit = ImageChops.blend(im, Image.merge("RGBA", (*light.split()[:3], im.getchannel("A"))), 0.18)
+    return lit
 
 
 def icon_heart(size, color):
@@ -194,7 +278,7 @@ def icon_ice_cream(size, _color=None):
     d.ellipse((s * 0.2, s * 0.14, s * 0.8, s * 0.56), fill=(250, 160, 200, 255))
     d.ellipse((s * 0.36, s * 0.02, s * 0.64, s * 0.26), fill=(255, 200, 225, 255))
     d.ellipse((s * 0.47, s * 0.0, s * 0.57, s * 0.1), fill=(230, 50, 70, 255))
-    return _done(im, size)
+    return _done(im, size, shade=False)
 
 
 def icon_watermelon(size, _color=None):
@@ -205,7 +289,7 @@ def icon_watermelon(size, _color=None):
     d.pieslice(inner, 20, 160, fill=(245, 90, 100, 255))
     for x, y in ((0.36, 0.5), (0.5, 0.58), (0.64, 0.5), (0.43, 0.38), (0.57, 0.38)):
         d.ellipse((s * (x - 0.03), s * (y - 0.045), s * (x + 0.03), s * (y + 0.045)), fill=(30, 30, 30, 255))
-    return _done(im, size)
+    return _done(im, size, shade=False)
 
 
 def icon_daisy(size, _color=None):
@@ -215,14 +299,138 @@ def icon_daisy(size, _color=None):
         cx, cy = s / 2 + s * 0.28 * math.cos(a), s / 2 + s * 0.28 * math.sin(a)
         d.ellipse((cx - s * 0.13, cy - s * 0.13, cx + s * 0.13, cy + s * 0.13), fill=(250, 250, 245, 255))
     d.ellipse((s * 0.33, s * 0.33, s * 0.67, s * 0.67), fill=(250, 200, 50, 255))
+    return _done(im, size, shade=False)
+
+
+def _stroke(d, pts, width, color):
+    """A polyline with round joints and caps."""
+    d.line(pts, fill=color, width=int(width), joint="curve")
+    for x, y in (pts[0], pts[-1]):
+        d.ellipse((x - width / 2, y - width / 2, x + width / 2, y + width / 2), fill=color)
+
+
+def icon_run(size, color):
+    """A runner in front of a small stopwatch: active minutes."""
+    im, d, s = _canvas(size)
+    u = s / 100
+    d.ellipse((58 * u, 30 * u, 98 * u, 70 * u), outline=color, width=int(8 * u))      # stopwatch
+    d.rounded_rectangle((72 * u, 18 * u, 84 * u, 28 * u), radius=2 * u, fill=color)
+    _stroke(d, [(78 * u, 50 * u), (78 * u, 40 * u)], 6 * u, color)
+    _stroke(d, [(78 * u, 50 * u), (86 * u, 50 * u)], 6 * u, color)
+    d.ellipse((30 * u, 10 * u, 48 * u, 28 * u), fill=color)                            # runner
+    w = 11 * u
+    _stroke(d, [(36 * u, 36 * u), (28 * u, 60 * u)], w, color)
+    _stroke(d, [(28 * u, 60 * u), (44 * u, 74 * u), (40 * u, 94 * u)], w, color)
+    _stroke(d, [(28 * u, 60 * u), (16 * u, 76 * u), (4 * u, 78 * u)], w, color)
+    _stroke(d, [(36 * u, 38 * u), (50 * u, 52 * u), (60 * u, 50 * u)], w * 0.9, color)
+    _stroke(d, [(34 * u, 40 * u), (18 * u, 44 * u), (10 * u, 54 * u)], w * 0.9, color)
     return _done(im, size)
 
 
+def icon_sleep(size, color):
+    """A crescent moon inside a dashed ring: sleep."""
+    im, d, s = _canvas(size)
+    u = s / 100
+    for k in range(12):
+        a0 = k * 30 + 6
+        d.arc((6 * u, 6 * u, 94 * u, 94 * u), a0, a0 + 18, fill=color, width=int(8 * u))
+    d.ellipse((26 * u, 24 * u, 74 * u, 72 * u), fill=color)
+    d.ellipse((40 * u, 16 * u, 84 * u, 60 * u), fill=(0, 0, 0, 0))
+    d.ellipse((66 * u, 66 * u, 74 * u, 74 * u), fill=color)
+    return _done(im, size)
+
+
+def icon_stand(size, color):
+    """A standing figure with a raised arm beside an up arrow: stand hours."""
+    im, d, s = _canvas(size)
+    u = s / 100
+    d.ellipse((24 * u, 4 * u, 46 * u, 26 * u), fill=color)
+    w = 13 * u
+    _stroke(d, [(35 * u, 36 * u), (35 * u, 64 * u)], w * 1.2, color)
+    _stroke(d, [(35 * u, 64 * u), (24 * u, 94 * u)], w, color)
+    _stroke(d, [(35 * u, 64 * u), (46 * u, 94 * u)], w, color)
+    _stroke(d, [(35 * u, 38 * u), (18 * u, 58 * u)], w * 0.85, color)
+    _stroke(d, [(35 * u, 38 * u), (52 * u, 22 * u)], w * 0.85, color)
+    _stroke(d, [(78 * u, 92 * u), (78 * u, 30 * u)], 11 * u, color)
+    d.polygon([(60 * u, 40 * u), (78 * u, 14 * u), (96 * u, 40 * u)], fill=color)
+    return _done(im, size)
+
+
+def icon_battery_badge(size, color):
+    """A filled disc with a dark lightning bolt: battery."""
+    im, d, s = _canvas(size)
+    d.ellipse((0, 0, s - 1, s - 1), fill=color)
+    u = s / 100
+    d.polygon([(56 * u, 14 * u), (28 * u, 56 * u), (48 * u, 56 * u), (42 * u, 88 * u), (74 * u, 42 * u), (54 * u, 42 * u)],
+              fill=(10, 30, 36, 255))
+    return _done(im, size)
+
+
+def icon_sun_spiky(size, color):
+    """A sun with many short pointed rays."""
+    im, d, s = _canvas(size)
+    c = s / 2
+    pts = []
+    for k in range(32):
+        a = math.radians(k * 360 / 32)
+        r = s * (0.5 if k % 2 == 0 else 0.34)
+        pts.append((c + r * math.cos(a), c + r * math.sin(a)))
+    d.polygon(pts, fill=color)
+    d.ellipse((c - s * 0.3, c - s * 0.3, c + s * 0.3, c + s * 0.3), fill=color)
+    return _done(im, size)
+
+
+def icon_heart_round(size, color):
+    """A plump heart, slightly turned."""
+    im, d, s = _canvas(size)
+    u = s / 100
+    d.ellipse((6 * u, 14 * u, 54 * u, 62 * u), fill=color)
+    d.ellipse((46 * u, 14 * u, 94 * u, 62 * u), fill=color)
+    d.polygon([(9 * u, 50 * u), (91 * u, 50 * u), (50 * u, 92 * u)], fill=color)
+    d.ellipse((30 * u, 40 * u, 70 * u, 80 * u), fill=color)
+    return _done(im.rotate(-12, resample=Image.BICUBIC), size)
+
+
 ICONS = {
+    "run": icon_run, "sleep": icon_sleep, "stand": icon_stand, "battery_badge": icon_battery_badge,
+    "sun_spiky": icon_sun_spiky, "heart_round": icon_heart_round,
     "heart": icon_heart, "steps": icon_steps, "battery": icon_battery, "bolt": icon_bolt, "flame": icon_flame,
     "drop": icon_drop, "sun": icon_sun, "route": icon_route, "icecream": icon_ice_cream,
     "watermelon": icon_watermelon, "daisy": icon_daisy,
 }
+
+
+# --- arcs ----------------------------------------------------------------------------------------------------------
+
+def polar(angle, r, cx=C, cy=C):
+    """Angle in degrees from twelve o'clock, clockwise."""
+    a = math.radians(angle - 90)
+    return cx + r * math.cos(a), cy + r * math.sin(a)
+
+
+def paint(segments=(), icons=(), *, cx=C, cy=C) -> Image.Image:
+    """A 454 x 454 layer. [segments]: (a0, a1, radius, width, colour) arcs with round caps, drawn at 4x; the radius is
+    the centre line. [icons]: (image, angle, radius) placed centred on that point."""
+    s = 4
+    layer = Image.new("RGBA", (SIZE * s, SIZE * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for a0, a1, r, width, color in segments:
+        if a1 < a0:
+            a0, a1 = a1, a0
+        if a1 - a0 < 0.05:
+            continue
+        R, L = r * s, width * s
+        X, Y = cx * s, cy * s
+        outer = R + L / 2
+        d.arc((X - outer, Y - outer, X + outer, Y + outer), a0 - 90, a1 - 90, fill=rgba(color), width=int(L))
+        for a in (a0, a1):
+            px, py = polar(a, R, X, Y)
+            d.ellipse((px - L / 2, py - L / 2, px + L / 2, py + L / 2), fill=rgba(color))
+    out = layer.resize((SIZE, SIZE), Image.LANCZOS)
+    for im, angle, r in icons:
+        px, py = polar(angle, r, cx, cy)
+        out.alpha_composite(im, (int(round(px - im.width / 2)), int(round(py - im.height / 2))))
+    return out
 
 
 # --- the face --------------------------------------------------------------------------------------------------------
@@ -240,11 +448,13 @@ class Face:
 
     def build(self):
         images = self.project / "assets" / "gtr-3" / "images"
-        images.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(images, ignore_errors=True)  # no stale images in the package
+        images.mkdir(parents=True)
         bg = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 255))
         self.background(bg)
         (images / "bg").mkdir(exist_ok=True)
         bg.save(images / "bg" / "bg.png")
+        self.widgets = self._render_levels(images)
         for g in self.glyph_sets.values():
             g.write(images)
         for l in self.label_sets.values():
@@ -258,6 +468,30 @@ class Face:
         self.preview(images).save(previews / f"{self.slug}.png")
         self.preview(images, aod=True).save(previews / f"{self.slug}-aod.png")
         self._write_code()
+
+    def _render_levels(self, images: Path):
+        """LEVEL widgets carry a Python function frame(fraction) -> 454x454 RGBA image. Every frame is drawn, all are
+        cropped to the union of their drawn areas, and the widget becomes an IMG_LEVEL over those files."""
+        out = []
+        for i, w in enumerate(self.widgets):
+            if w["kind"] != "LEVEL" or "frame" not in w:
+                out.append(w)
+                continue
+            n = w.get("n", 21)
+            frames = [w["frame"](k / (n - 1)) for k in range(n)]
+            box = None
+            for fr in frames:
+                b = fr.getchannel("A").getbbox()
+                if b:
+                    box = b if box is None else (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
+            folder = images / f"level{i}"
+            folder.mkdir()
+            for k, fr in enumerate(frames):
+                fr.crop(box).save(folder / f"{k}.png")
+            spec = {key: v for key, v in w.items() if key != "frame"}
+            spec.update({"x": box[0], "y": box[1], "dir": f"images/level{i}", "n": n})
+            out.append(spec)
+        return out
 
     # -- watch code --
 
@@ -292,7 +526,7 @@ class Face:
             "configVersion": "v2",
             "app": {
                 "appId": self.app_id, "appName": self.title, "appType": "watchface",
-                "version": {"code": 1, "name": "1.0.0"}, "vender": "apex",
+                "version": {"code": 2, "name": "1.1.0"}, "vender": "apex",
                 "description": self.description, "icon": "images/preview.png",
             },
             "permissions": [],
@@ -313,6 +547,15 @@ class Face:
     # -- preview --
 
     def preview(self, images: Path, aod=False) -> Image.Image:
+        saved = dict(SAMPLE)
+        SAMPLE.update(getattr(self, "sample", None) or {})
+        try:
+            return self._preview(images, aod)
+        finally:
+            SAMPLE.clear()
+            SAMPLE.update(saved)
+
+    def _preview(self, images: Path, aod) -> Image.Image:
         base = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 255))
         for w in self.widgets:
             level = w.get("level", "N")
@@ -373,6 +616,10 @@ def draw_widget(base, images, face, w):
         if frac > 0:
             arc(w["start"], w["start"] + (w["end"] - w["start"]) * frac, w["color"])
         base.alpha_composite(layer.resize((SIZE, SIZE), Image.LANCZOS))
+    elif k == "LEVEL":
+        frac = SAMPLE[w["type"]][1]
+        idx = max(0, min(w["n"] - 1, round(frac * (w["n"] - 1))))
+        base.alpha_composite(_open(images, f"{w['dir']}/{idx}.png"), (int(w["x"]), int(w["y"])))
     elif k == "TEXT":
         g = face.glyph_sets[w["set"]]
         value = SAMPLE[w["type"]][0]
@@ -446,6 +693,12 @@ WatchFace({
         if (w.type) arc.type = hmUI.data_type[w.type]
         else arc.level = w.value === undefined ? 100 : w.value
         hmUI.createWidget(hmUI.widget.ARC_PROGRESS, arc)
+      } else if (w.kind === 'LEVEL') {
+        const frames = []
+        for (let i = 0; i < w.n; i++) frames.push(w.dir + '/' + i + '.png')
+        hmUI.createWidget(hmUI.widget.IMG_LEVEL, {
+          x: w.x, y: w.y, image_array: frames, image_length: w.n, type: hmUI.data_type[w.type], show_level: level,
+        })
       } else if (w.kind === 'TEXT') {
         const set = w.set
         const text = {

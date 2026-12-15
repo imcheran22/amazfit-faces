@@ -6,7 +6,7 @@ import sys
 
 from PIL import ImageDraw
 
-from facekit import C, SIZE, Face, GlyphSet, LabelSet, dim, rgba
+from facekit import C, ICONS, SIZE, Face, GlyphSet, LabelSet, dim, paint, rgba
 
 
 def polar(angle, r, cx=C, cy=C):
@@ -37,9 +37,84 @@ def icon_at(name, cx, cy, size=24, level="N"):
     return {"kind": "IMG", "icon": name, "x": int(cx - size / 2), "y": int(cy - size / 2), "level": level}
 
 
-# --- 1. Confetti: chunky cream-over-pink time, four colour arcs and four data bubbles -------------------------------
+# --- 1. Confetti: cream-over-peach stacked time, four arcs whose icon rides the progress, four open bubbles ---------
+# Layout measured from the owner's reference photo (straightened, then mapped onto 454 x 454). Artwork is drawn here.
 
-def confetti(slug="confetti", title="Confetti", app_id=1078422, *, hour=(246, 226, 196), minute=(247, 166, 184),
+def confetti():
+    HOUR, MINUTE = (255, 230, 176), (255, 176, 168)
+    BLUE, CYAN, YELLOW, PINK = (55, 170, 240), (110, 220, 236), (255, 216, 46), (255, 50, 100)
+    THIN, OUTLINE, ORANGE, WHITE = (240, 214, 222), (200, 196, 192), (255, 160, 90), (246, 244, 242)
+    R, THICK, THINW, GAP = 192, 11, 5, 7.5            # arc centre line, widths, half-gap around the riding icon
+    BD, BR = 162, 52                                   # bubble distance from the centre and radius
+    bubbles = {0: (C, C - BD), 90: (C + BD, C), 180: (C, C + BD), 270: (C - BD, C)}
+
+    def icon(kind, size, color):
+        return ICONS[kind](size, rgba(color))
+
+    def riding_arc(anchor, end, frac, color, ic):
+        """Thick colour from [anchor] to the icon, the icon at the progress point, a thin pale line on to [end]."""
+        head = anchor + (end - anchor) * frac
+        sign = 1 if end > anchor else -1
+        segs = []
+        if (head - sign * GAP - anchor) * sign > 0:
+            segs.append((anchor, head - sign * GAP, R, THICK, color))
+        if (end - head - sign * GAP) * sign > 0:
+            segs.append((head + sign * GAP, end, R, THINW, THIN))
+        return paint(segs, [(ic, head, R)])
+
+    steps_icon, battery_icon = icon("steps", 32, BLUE), icon("battery_badge", 28, CYAN)
+    sun, heart = icon("sun_spiky", 36, YELLOW), icon("heart_round", 34, PINK)
+
+    def background(im):
+        for facing, (bx, by) in bubbles.items():
+            im.alpha_composite(paint([(facing + 70, facing + 290, BR, 2.6, OUTLINE)], cx=bx, cy=by))
+        im.alpha_composite(riding_arc(200, 250, 0.76, YELLOW, sun))    # weather: a fixed band (no range to fill)
+        im.alpha_composite(riding_arc(148, 110, 0.0, PINK, heart))     # heart: a fixed band, as in the reference
+
+    box = (78, 98)
+    sets = {
+        "hour": GlyphSet("hour", "fredoka-time", 130, HOUR, box),
+        "minute": GlyphSet("minute", "fredoka-time", 130, MINUTE, box),
+        "hour_aod": GlyphSet("hour_aod", "fredoka-time", 130, dim(HOUR, 0.6), box),
+        "minute_aod": GlyphSet("minute_aod", "fredoka-time", 130, dim(MINUTE, 0.6), box),
+        "num": small_set("num", "fredoka-value", 34, WHITE, (18, 32), (170, 168, 166)),
+    }
+    sets["num"].extras["h"] = ("h", 18, WHITE)
+    sets["num"].extras["pct"] = ("%", 26, WHITE)
+    labels = {"week": LabelSet("week", "fredoka-label", 27, ORANGE, (66, 30))}
+    icons = {"run": ("run", 36, rgba(BLUE)), "sleep": ("sleep", 32, rgba(BLUE)), "stand": ("stand", 34, rgba(BLUE))}
+    hx = C - box[0]
+    widgets = [
+        {"kind": "IMG", "src": "images/bg/bg.png", "x": 0, "y": 0, "level": "N"},
+        {"kind": "LEVEL", "type": "STEP", "n": 21, "level": "N",
+         "frame": lambda f: riding_arc(-68, -24, f, BLUE, steps_icon)},
+        {"kind": "LEVEL", "type": "BATTERY", "n": 21, "level": "N",
+         "frame": lambda f: riding_arc(68, 24, f, CYAN, battery_icon)},
+        text_center(118, 103, 90, "num", "STEP"),
+        text_center(336, 103, 90, "num", "BATTERY", "pct"),
+        text_center(124, 318, 80, "num", "WEATHER_CURRENT", "deg"),
+        text_center(330, 318, 80, "num", "HEART"),
+        icon_at("run", C, C - BD - 20, 36), text_center(C, C - BD + 5, 90, "num", "FAT_BURN"),
+        icon_at("sleep", C + BD, C - 20, 32), text_center(C + BD, C + 5, 90, "num", "SLEEP", "h"),
+        icon_at("stand", C, C + BD - 20, 34), text_center(C, C + BD + 5, 90, "num", "STAND"),
+        {"kind": "WEEK", "labels": "week", "x": C - BD - 33, "y": C - 36, "level": "NA"},
+        {"kind": "DAY", "set": "num", "x": C - BD - 20, "y": C + 5, "level": "NA"},
+        {"kind": "TIME", "hour_set": "hour", "minute_set": "minute", "hour_x": hx, "hour_y": 123,
+         "minute_x": hx, "minute_y": 219, "level": "N"},
+        {"kind": "TIME", "hour_set": "hour_aod", "minute_set": "minute_aod", "hour_x": hx, "hour_y": 123,
+         "minute_x": hx, "minute_y": 219, "level": "A"},
+    ]
+    face = Face("confetti", "Confetti", "Cream and peach stacked time, steps, battery, weather and heart arcs, "
+                "active minutes, sleep, stand hours and date", 1078422, background, sets, labels, icons, widgets)
+    face.sample = {"time": "1819", "week": 4, "day": "18", "STEP": ("5519", 0.59), "BATTERY": ("66", 0.66),
+                   "HEART": ("70", None), "WEATHER_CURRENT": ("23", None), "FAT_BURN": ("137", None),
+                   "SLEEP": ("0", None), "STAND": ("2", None)}
+    return face
+
+
+# --- Bubble face: the older stacked-time layout, kept for Fruit Pop ---------------------------------------------------
+
+def bubble_face(slug, title, app_id, *, hour=(246, 226, 196), minute=(247, 166, 184),
              arcs=None, bubbles=None, week_color=(250, 160, 80), icons_extra=None, description=None):
     arcs = arcs or [
         # (centre angle, data type or None, colour, icon, icon colour)
@@ -105,7 +180,7 @@ def confetti(slug="confetti", title="Confetti", app_id=1078422, *, hour=(246, 22
 # --- 2. Fruit Pop: lavender time, bright arcs, fruit and flower bubbles ---------------------------------------------
 
 def fruit_pop():
-    return confetti(
+    return bubble_face(
         "fruit-pop", "Fruit Pop", 1078423,
         hour=(222, 204, 250), minute=(222, 204, 250),
         arcs=[(315, "STEP", (240, 90, 200), "steps"), (45, "BATTERY", (90, 220, 110), "battery"),
@@ -136,7 +211,7 @@ def magenta_sport():
             d.line((x0, y0, x1, y1), fill=(150, 156, 170, 255) if long else (80, 86, 100, 255), width=3 if long else 2)
         ring(d, C, 386, 34, (40, 44, 60), width=2)
 
-    box = (74, 124)
+    box = (78, 124)
     sets = {
         "hour": GlyphSet("hour", "barlow-semibold", 168, GREY, box),
         "minute": GlyphSet("minute", "barlow-semibold", 168, MAG, box),
@@ -153,10 +228,10 @@ def magenta_sport():
          "type": "STEP", "level": "N"},
         {"kind": "WEEK", "labels": "week", "x": C - 52, "y": 54, "level": "NA"},
         {"kind": "DAY", "set": "num", "x": C + 4, "y": 52, "level": "NA"},
-        {"kind": "TIME", "hour_set": "hour", "minute_set": "minute", "hour_x": C - 74, "hour_y": 92,
-         "minute_x": C - 74, "minute_y": 216, "level": "N"},
-        {"kind": "TIME", "hour_set": "hour_aod", "minute_set": "minute_aod", "hour_x": C - 74, "hour_y": 92,
-         "minute_x": C - 74, "minute_y": 216, "level": "A"},
+        {"kind": "TIME", "hour_set": "hour", "minute_set": "minute", "hour_x": C - 78, "hour_y": 92,
+         "minute_x": C - 78, "minute_y": 216, "level": "N"},
+        {"kind": "TIME", "hour_set": "hour_aod", "minute_set": "minute_aod", "hour_x": C - 78, "hour_y": 92,
+         "minute_x": C - 78, "minute_y": 216, "level": "A"},
         icon_at("heart", 82, 160), text_center(82, 178, 90, "num", "HEART"),
         icon_at("drop", 82, 262), text_center(82, 280, 90, "num", "SPO2", "pct"),
         icon_at("sun", 372, 160), text_center(372, 178, 90, "num", "WEATHER_CURRENT", "deg"),
@@ -177,11 +252,11 @@ def petal_rings():
         pass
 
     sets = {
-        "time": GlyphSet("time", "inter-bold", 80, (248, 246, 250), (50, 70), extras={"colon": (":", 18, PINK)}),
-        "time_aod": GlyphSet("time_aod", "inter-bold", 80, (130, 126, 136), (50, 70), extras={"colon": (":", 18, (110, 70, 100))}),
-        "num": small_set("num", "inter-semibold", 24, (240, 236, 244), (15, 28), (160, 150, 170)),
+        "time": GlyphSet("time", "inter-bold", 76, (248, 246, 250), (50, 70), extras={"colon": (":", 18, PINK)}),
+        "time_aod": GlyphSet("time_aod", "inter-bold", 76, (130, 126, 136), (50, 70), extras={"colon": (":", 18, (110, 70, 100))}),
+        "num": small_set("num", "inter-semibold", 24, (240, 236, 244), (16, 28), (160, 150, 170)),
     }
-    labels = {"week": LabelSet("week", "inter-semibold", 22, PINK, (52, 28))}
+    labels = {"week": LabelSet("week", "inter-semibold", 22, PINK, (56, 28))}
     icons = {"heart": ("heart", 20, rgba(PINK)), "steps": ("steps", 20, rgba(PINK)), "flame": ("flame", 20, rgba(PINK)),
              "route": ("route", 18, rgba((200, 190, 210)))}
     rings = [(205, "STEP", (226, 80, 170), (58, 26, 50)), (181, "CAL", (190, 120, 196), (48, 30, 52)),
@@ -193,8 +268,8 @@ def petal_rings():
     tx = 196
     widgets += [
         text_center(296, 96, 90, "num", "BATTERY", "pct"),
-        {"kind": "WEEK", "labels": "week", "x": 240, "y": 128, "level": "NA"},
-        {"kind": "DAY", "set": "num", "x": 296, "y": 128, "level": "NA"},
+        {"kind": "WEEK", "labels": "week", "x": 238, "y": 128, "level": "NA"},
+        {"kind": "DAY", "set": "num", "x": 298, "y": 128, "level": "NA"},
         {"kind": "TIME", "hour_set": "time", "minute_set": "time", "hour_x": tx, "hour_y": 160,
          "minute_x": tx + 2 * 50 + 18, "minute_y": 160, "level": "N"},
         {"kind": "IMG", "src": "images/time/colon.png", "x": tx + 100, "y": 160, "level": "N"},
@@ -227,14 +302,14 @@ def duo_circles():
 
     box = (80, 104)
     sets = {
-        "hour": GlyphSet("hour", "inter-bold", 124, (246, 246, 250), box, outline=3, baseline=0.95),
-        "minute": GlyphSet("minute", "inter-bold", 124, (246, 246, 250), box, baseline=0.95),
-        "hour_aod": GlyphSet("hour_aod", "inter-bold", 124, (120, 120, 128), box, outline=2, baseline=0.95),
-        "minute_aod": GlyphSet("minute_aod", "inter-bold", 124, (120, 120, 128), box, baseline=0.95),
-        "num": small_set("num", "inter-semibold", 20, (240, 240, 246), (13, 24), (150, 150, 165)),
-        "date": small_set("date", "inter-semibold", 30, (236, 236, 242), (19, 34), (150, 150, 165)),
+        "hour": GlyphSet("hour", "inter-bold", 112, (246, 246, 250), box, outline=3),
+        "minute": GlyphSet("minute", "inter-bold", 112, (246, 246, 250), box),
+        "hour_aod": GlyphSet("hour_aod", "inter-bold", 112, (120, 120, 128), box, outline=2),
+        "minute_aod": GlyphSet("minute_aod", "inter-bold", 112, (120, 120, 128), box),
+        "num": small_set("num", "inter-semibold", 20, (240, 240, 246), (14, 24), (150, 150, 165)),
+        "date": small_set("date", "inter-semibold", 30, (236, 236, 242), (20, 34), (150, 150, 165)),
     }
-    labels = {"week": LabelSet("week", "inter-semibold", 28, PURPLE, (64, 34))}
+    labels = {"week": LabelSet("week", "inter-semibold", 28, PURPLE, (70, 34))}
     icons = {}
     widgets = [{"kind": "IMG", "src": "images/bg/bg.png", "x": 0, "y": 0, "level": "N"}]
     for (cx, cy), r, t, icon, color in circles:
@@ -250,7 +325,7 @@ def duo_circles():
         {"kind": "TIME", "hour_set": "hour", "minute_set": "minute", "hour_x": hx, "hour_y": 100, "minute_x": hx, "minute_y": 206, "level": "N"},
         {"kind": "TIME", "hour_set": "hour_aod", "minute_set": "minute_aod", "hour_x": hx, "hour_y": 100, "minute_x": hx, "minute_y": 206, "level": "A"},
         {"kind": "WEEK", "labels": "week", "x": hx + 4, "y": 318, "level": "NA"},
-        {"kind": "DAY", "set": "date", "x": hx + 76, "y": 318, "level": "NA"},
+        {"kind": "DAY", "set": "date", "x": hx + 78, "y": 318, "level": "NA"},
     ]
     return Face("duo-circles", "Duo Circles", "Outlined hour, solid minute, steps, heart and battery circles",
                 1078426, background, sets, labels, icons, widgets)

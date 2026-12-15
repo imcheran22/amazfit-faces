@@ -6,15 +6,18 @@ Original watch faces for the **Amazfit GTR 3** (Zepp OS 1.0, round 454 × 454), 
 | Face | Preview | Always-on | Shows | Install QR |
 |---|---|---|---|---|
 | Apex Orbit | ![](previews/apex-orbit.png) | ![](previews/apex-orbit-aod.png) | steps ring, date, heart, steps, battery | `install/apex-orbit-gtr3.qr.png` |
-| Confetti | ![](previews/confetti.png) | ![](previews/confetti-aod.png) | stacked two-colour time, steps and battery arcs, heart, weather, calories, SpO2, PAI, date | `install/confetti-gtr3.qr.png` |
+| Confetti | ![](previews/confetti.png) | ![](previews/confetti-aod.png) | cream-over-peach stacked time; steps and battery arcs whose icon rides the progress; weather and heart bands; active (fat-burn) minutes, sleep hours, stand hours, weekday and date | `install/confetti-gtr3.qr.png` |
 | Fruit Pop | ![](previews/fruit-pop.png) | ![](previews/fruit-pop-aod.png) | stacked time, steps and battery arcs, heart, weather, date, fruit bubbles | `install/fruit-pop-gtr3.qr.png` |
 | Magenta Sport | ![](previews/magenta-sport.png) | ![](previews/magenta-sport-aod.png) | tall time, step scale, heart, SpO2, weather, calories, battery | `install/magenta-sport-gtr3.qr.png` |
 | Petal Rings | ![](previews/petal-rings.png) | ![](previews/petal-rings-aod.png) | steps, calories and battery rings, time, date, distance, heart, steps, calories | `install/petal-rings-gtr3.qr.png` |
 | Duo Circles | ![](previews/duo-circles.png) | ![](previews/duo-circles-aod.png) | outlined hour over solid minute, steps, heart, battery circles, date | `install/duo-circles-gtr3.qr.png` |
 
-Previews use sample values (10:08, Mon 15, 7620 steps, 72 bpm, 53 % battery); the watch shows live data.
-Heart, weather and the decorative arcs are fixed colour bands; steps, calories and battery arcs fill with
-progress.
+Previews use sample values (Confetti: 18:19, Thu 18, like its reference photo; the others: 10:08, Mon 15); the
+watch shows live data. Heart, weather and the decorative arcs are fixed colour bands; steps, calories and battery
+arcs fill with progress. Values are drawn straight: Zepp OS 1.0 cannot rotate live text along an arc.
+
+Every digit set is measured against its image box when the faces are built, and the build stops if a glyph would be
+cut off.
 
 ## Install on the watch
 
@@ -38,5 +41,5 @@ python3 tools/make_qr.py imcheran22/amazfit-faces main
 
 Fonts, all under the SIL Open Font License 1.1:
 [Inter](https://rsms.me/inter/) (system package), and in `fonts/`
-[Fredoka](https://github.com/hafontia/Fredoka-One) (`fonts/OFL-Fredoka.txt`) and
+[Fredoka](https://github.com/hafontia/Fredoka-One), static and variable (`fonts/OFL-Fredoka.txt`), and
 [Barlow Condensed](https://github.com/jpt/barlow) (`fonts/OFL-BarlowCondensed.txt`).
