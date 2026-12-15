@@ -3,26 +3,40 @@
 Original watch faces for the **Amazfit GTR 3** (Zepp OS 1.0, round 454 × 454), built with Zepp's official
 `zeus` toolkit. All artwork is drawn by the scripts in `tools/`; no third-party watch-face art is used.
 
-| Face | Preview | Always-on |
-|---|---|---|
-| Apex Orbit | ![](previews/apex-orbit.png) | ![](previews/apex-orbit-aod.png) |
+| Face | Preview | Always-on | Shows | Install QR |
+|---|---|---|---|---|
+| Apex Orbit | ![](previews/apex-orbit.png) | ![](previews/apex-orbit-aod.png) | steps ring, date, heart, steps, battery | `install/apex-orbit-gtr3.qr.png` |
+| Confetti | ![](previews/confetti.png) | ![](previews/confetti-aod.png) | stacked two-colour time, steps and battery arcs, heart, weather, calories, SpO2, PAI, date | `install/confetti-gtr3.qr.png` |
+| Fruit Pop | ![](previews/fruit-pop.png) | ![](previews/fruit-pop-aod.png) | stacked time, steps and battery arcs, heart, weather, date, fruit bubbles | `install/fruit-pop-gtr3.qr.png` |
+| Magenta Sport | ![](previews/magenta-sport.png) | ![](previews/magenta-sport-aod.png) | tall time, step scale, heart, SpO2, weather, calories, battery | `install/magenta-sport-gtr3.qr.png` |
+| Petal Rings | ![](previews/petal-rings.png) | ![](previews/petal-rings-aod.png) | steps, calories and battery rings, time, date, distance, heart, steps, calories | `install/petal-rings-gtr3.qr.png` |
+| Duo Circles | ![](previews/duo-circles.png) | ![](previews/duo-circles-aod.png) | outlined hour over solid minute, steps, heart, battery circles, date | `install/duo-circles-gtr3.qr.png` |
+
+Previews use sample values (10:08, Mon 15, 7620 steps, 72 bpm, 53 % battery); the watch shows live data.
+Heart, weather and the decorative arcs are fixed colour bands; steps, calories and battery arcs fill with
+progress.
 
 ## Install on the watch
 
-1. Zepp app: Profile → About → tap the Zepp logo until developer mode turns on.
-2. Zepp app: Profile → your GTR 3 → Developer Mode → **Scan**.
-3. Scan the face's QR code in `install/` (for Apex Orbit: `install/apex-orbit-gtr3.qr.png`).
+1. Zepp app: Profile → Settings → About → tap the Zepp logo until developer mode turns on.
+2. Zepp app: Profile → tap your **Amazfit GTR 3** → scroll to the bottom → **Developer Mode** → tap the scan icon.
+3. Show the face's QR code from `install/` on a second screen and scan it.
 
 ## Build
 
 ```bash
 npm i -g @zeppos/zeus-cli
-python3 tools/make_orbit_assets.py apex-orbit   # draws the images and previews
-cd apex-orbit && zeus build                     # the .zab lands in dist/
+python3 tools/faces.py                          # draws images, previews and code for the five newer faces
+python3 tools/make_orbit_assets.py apex-orbit   # Apex Orbit
+cd <face> && zeus build                         # the .zab lands in dist/
+python3 tools/make_qr.py imcheran22/amazfit-faces main
 ```
 
 `install/*.zip` is the single-device package from the `.zab`, the file the Zepp app downloads.
 
 ## Credits
 
-Digits use the [Inter](https://rsms.me/inter/) typeface (SIL Open Font License 1.1).
+Fonts, all under the SIL Open Font License 1.1:
+[Inter](https://rsms.me/inter/) (system package), and in `fonts/`
+[Fredoka](https://github.com/hafontia/Fredoka-One) (`fonts/OFL-Fredoka.txt`) and
+[Barlow Condensed](https://github.com/jpt/barlow) (`fonts/OFL-BarlowCondensed.txt`).
